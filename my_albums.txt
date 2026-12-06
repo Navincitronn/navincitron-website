@@ -13166,8 +13166,8 @@ Tea For One: 7.5
 
 2112:
 2112: 8.5
-A Passage To Bangkok: -
-The Twilight Zone: -
-Lessons: -
-Tears: -
-Something For Nothing: -
+A Passage To Bangkok: 8.2
+The Twilight Zone: 7.9
+Lessons: 8.0
+Tears: 7.7
+Something For Nothing: 8.1
