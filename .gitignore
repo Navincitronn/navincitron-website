@@ -6,3 +6,4 @@ __pycache__/
 album_cache.json
 sampler_state.json
 *.pyc
+/movie_posters/saved/instrumentals/
