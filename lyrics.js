@@ -2870,7 +2870,7 @@
         }
 
         myAlbumsScoreRevision = "";
-        const response = await fetch(new URL(MY_ALBUMS_SCORE_FILE, window.location.href).href, { cache: "force-cache" });
+        const response = await fetch(new URL(MY_ALBUMS_SCORE_FILE, window.location.href).href, { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return await response.text();
     }
@@ -3022,9 +3022,20 @@
         return titles.map(value => String(value || "").trim()).filter(Boolean);
     }
 
+    function scoreAlbumRemasterBaseKey(value) {
+        // Strip only an explicit trailing remaster qualifier. Do not strip arbitrary
+        // parentheses or live/compilation titles: those can identify other albums.
+        const title = cleanAlbumTitle(value);
+        const qualifier = "(?:\\d{4}\\s+)?remaster(?:ed|ing)?(?:\\s+(?:\\d{4}|version))*";
+        const suffix = new RegExp(`\\s*(?:\\(${qualifier}\\)|\\[${qualifier}\\]|\\s+[-–—]\\s+${qualifier})\\s*$`, "i");
+        return normalizeAlbumTitle(title.replace(suffix, "").trim());
+    }
+
     function scoreEntryIsDifferentArtistAlbum(albumEntry, release, collectionAlbum) {
         const titleKey = normalizeAlbumTitle(albumEntry && albumEntry.title || "");
         const sourceAlbumKey = normalizeAlbumTitle(scoreSourceAlbumTitle(release, collectionAlbum));
+        const sourceBaseKey = scoreAlbumRemasterBaseKey(scoreSourceAlbumTitle(release, collectionAlbum));
+        const releaseTitleKey = normalizeAlbumTitle(release && release.title || "");
         const creditedArtists = [
             ...(Array.isArray(release && release.artists) ? release.artists : []),
             ...(Array.isArray(collectionAlbum && collectionAlbum.artists) ? collectionAlbum.artists : []),
@@ -3033,9 +3044,12 @@
             currentDisplayedTrack && currentDisplayedTrack.albumArtist,
         ].map(value => normalizeAlbumTitle(String(value || "").replace(/\s*\(\d+\)\s*$/, ""))).filter(Boolean);
         // E.g. "BOB DYLAN" is a self-titled album, not a generic container
-        // for all records by Bob Dylan. Treat it as that album ONLY if Spotify
-        // itself is playing an album titled "Bob Dylan".
-        return Boolean(titleKey && titleKey !== sourceAlbumKey && creditedArtists.includes(titleKey));
+        // for all records by Bob Dylan. A remastered self-titled album is also
+        // valid when the actual Discogs release title agrees. Tracklist overlap
+        // remains mandatory in both the lookup and mutation paths.
+        const sameSelfTitledAlbum = titleKey === sourceAlbumKey
+            || (titleKey === sourceBaseKey && titleKey === releaseTitleKey);
+        return Boolean(titleKey && !sameSelfTitledAlbum && creditedArtists.includes(titleKey));
     }
 
     function myAlbumsAlbumMatchCacheKey(release, collectionAlbum, discogsRows) {
@@ -6183,6 +6197,18 @@
         lastDiscogsTracklistPayload = null;
         manualDiscogsOwnershipCache.clear();
         discogsLookupRequestId += 1;
+        // A manual refresh must also reload the score file, not just Spotify and
+        // Discogs. Keep unsaved drafts, and never race an active GitHub mutation.
+        if (!scoreSaveInProgress && !scoreDeleteInProgress) {
+            if (myAlbumsScoresLoaded) {
+                myAlbumsScoresLoaded = false;
+                myAlbumsScoresPromise = null;
+            }
+            closeScoreDeleteConfirmation();
+            scoreEditMode = false;
+            if (currentScoreContext) rerenderCurrentScoreCard();
+            else void loadMyAlbumsScores();
+        }
         fetchCurrentLyrics(true);
     });
 
