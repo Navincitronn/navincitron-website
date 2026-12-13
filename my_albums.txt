@@ -13205,20 +13205,6 @@ Sala De Recepção: 7.2
 Não Posso Viver Sem Ela: 7.1
 Preciso Me Encontrar: 7.2
 Peito Vazio: 7.2
-Aconteceu: -
-As Rosas Não Falam: -
-Sei Chorar: -
-Ensaboa Mulata: -
-Senhora Tentação: -
-Cordas De Aço: -
-
-CARTOLA:
-O Mundo É Um Moínho: -
-Minha: -
-Sala De Recepção: -
-Não Posso Viver Sem Ela: -
-Preciso Me Encontrar: -
-Peito Vazio: -
 Aconteceu: 7.0
 As Rosas Não Falam: 7.1
 Sei Chorar: 7.0
