@@ -13218,8 +13218,8 @@ Roots, Rock, Reggae: 7.5
 Johnny Was: 7.4
 Cry To Me: 7.3
 Want More: 7.4
-Crazy Baldhead: -
-Who The Cap Fit: -
-Night Shift: -
-War: -
-Rat Race: -
+Crazy Baldhead: 7.4
+Who The Cap Fit: 7.4
+Night Shift: 7.3
+War: 7.5
+Rat Race: 7.4
