@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Navincitron - Rolling Stone's 100 Greatest Artists (2010) - Draft</title>
-    <link rel="stylesheet" href="styles.css?v=20260830-discogs-dash-timing-controls-v64">
+    <link rel="stylesheet" href="styles.css?v=20261219-topster-artwork-v77">
     <link rel="icon" href="https://i.ibb.co/5hVscL2/navlogo.png" type="image/png">
 </head>
 <body data-topster-require-admin="true" data-topster-store-source="rolling_stone_greatest_artists_2010" data-topster-source="rolling-stone-greatest-artists-2010-file">
@@ -155,16 +155,28 @@
                         <input type="url" id="topster-cover-picker-link" placeholder="Paste an image URL, then select Use Image Link">
                         <button type="button" id="topster-cover-picker-link-button" class="secondary-button">Use Image Link</button>
                         <button type="button" id="topster-cover-picker-reset-default" class="secondary-button">Reset to default</button>
+                    </div>
+                    <div class="topster-cover-picker-controls">
+                        <label for="topster-cover-picker-source">Image source</label>
+                        <select id="topster-cover-picker-source">
+                            <option value="all">All sources</option>
+                            <option value="spotify">Spotify album covers</option>
+                            <option value="lastfm">Last.fm</option>
+                            <option value="wikipedia">Wikipedia</option>
+                            <option value="default">Default artist images</option>
+                            <option value="internetarchive">Internet Archive</option>
+                            <option value="cache">Saved covers</option>
+                        </select>
                         <button type="button" id="topster-cover-picker-search">Refresh Results</button>
                     </div>
 
-                    <p class="topster-cover-picker-status" id="topster-cover-picker-status"></p>
+                    <p class="topster-cover-picker-status" id="topster-cover-picker-status" role="status"></p>
                     <div class="topster-cover-picker-results" id="topster-cover-picker-results"></div>
                 </div>
             </div>
     </main>
     <script>
-        window.NAVINCITRON_TOPSTER_FRONTEND_VERSION = '20260919-greatest-artists-2010-wikipedia-v71';
+        window.NAVINCITRON_TOPSTER_FRONTEND_VERSION = '20261219-topster-artwork-v77';
 
         function markTopsterPublishDirty() {
             window.__navincitronTopsterPublishDirty = true;
@@ -191,6 +203,6 @@
             });
         })();
     </script>
-    <script src="topster_grid.js?v=20260919-greatest-artists-2010-wikipedia-v71"></script>
+    <script src="topster_grid.js?v=20261219-topster-artwork-v77"></script>
 </body>
 </html>

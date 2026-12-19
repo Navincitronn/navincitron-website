@@ -1193,7 +1193,68 @@ button:hover {
     background-color: #ff8000;
 }
 
-/* The grid pages now always use all cover sources; there is no visible source-settings panel. */
+/* Source selection is local to the manual cover dialog. */
+#topster-cover-picker-source {
+    background: #222;
+    color: #fff;
+    border: 1px solid #888;
+    border-radius: 5px;
+    font: inherit;
+    padding: 8px 12px;
+    max-width: 100%;
+}
+
+#topster-cover-picker-source:focus-visible {
+    outline: 2px solid #40bcf4;
+    outline-offset: 2px;
+}
+
+.topster-spotify-choice {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.topster-spotify-choice .topster-cover-choice {
+    flex-grow: 1;
+}
+
+.topster-spotify-choice img {
+    object-fit: contain;
+}
+
+.topster-spotify-credit,
+.topster-spotify-credits {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    color: #eee;
+    font: 13px/1.4 Arial, sans-serif;
+}
+
+.topster-spotify-credits {
+    margin: 10px 0 0;
+}
+
+.topster-spotify-credits a,
+.topster-spotify-credit {
+    color: #fff;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* Spotify mark from Simple Icons, bundled so the dialog needs no external script. */
+.topster-spotify-credit::before,
+.topster-spotify-credits::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: url("data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMUVENzYwIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+U3BvdGlmeTwvdGl0bGU+PHBhdGggZD0iTTEyIDBDNS40IDAgMCA1LjQgMCAxMnM1LjQgMTIgMTIgMTIgMTItNS40IDEyLTEyUzE4LjY2IDAgMTIgMHptNS41MjEgMTcuMzRjLS4yNC4zNTktLjY2LjQ4LTEuMDIxLjI0LTIuODItMS43NC02LjM2LTIuMTAxLTEwLjU2MS0xLjE0MS0uNDE4LjEyMi0uNzc5LS4xNzktLjg5OS0uNTM5LS4xMi0uNDIxLjE4LS43OC41NC0uOSA0LjU2LTEuMDIxIDguNTItLjYgMTEuNjQgMS4zMi40Mi4xOC40NzkuNjU5LjMwMSAxLjAyem0xLjQ0LTMuM2MtLjMwMS40Mi0uODQxLjYtMS4yNjIuMy0zLjIzOS0xLjk4LTguMTU5LTIuNTgtMTEuOTM5LTEuMzgtLjQ3OS4xMi0xLjAyLS4xMi0xLjE0LS42LS4xMi0uNDguMTItMS4wMjEuNi0xLjE0MUM5LjYgOS45IDE1IDEwLjU2MSAxOC43MiAxMi44NGMuMzYxLjE4MS41NC43OC4yNDEgMS4yem0uMTItMy4zNkMxNS4yNCA4LjQgOC44MiA4LjE2IDUuMTYgOS4zMDFjLS42LjE3OS0xLjItLjE4MS0xLjM4LS43MjEtLjE4LS42MDEuMTgtMS4yLjcyLTEuMzgxIDQuMjYtMS4yNiAxMS4yOC0xLjAyIDE1LjcyMSAxLjYyMS41MzkuMy43MTkgMS4wMi40MTkgMS41Ni0uMjk5LjQyMS0xLjAyLjU5OS0xLjU1OS4zeiIvPjwvc3ZnPg==") no-repeat center / contain;
+}
+
 
 
 
