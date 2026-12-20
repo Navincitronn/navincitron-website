@@ -1,5 +1,5 @@
 const TOPSTER_CACHE_KEY = 'navincitron-grid-cover-cache-v2';
-const TOPSTER_FRONTEND_VERSION = '20261111-public-desktop-render-performance-v76';
+const TOPSTER_FRONTEND_VERSION = '20261219-topster-direct-v78';
 
 const TOPSTER_LOADING_LOCAL_POSTER_ALIASES = Object.freeze({
     fallen_angel: 'fallen_angels'
@@ -2479,6 +2479,10 @@ async function initTopsterImporter(albumCards) {
         }
     }
 
+    if (topsterReadOnly) {
+        enableTopsterCoverSaving(pagesContainer, index => importedEntries[index]);
+    }
+
     if (topsterEditorPage && excludeOwnedSelect) {
         pagesContainer.addEventListener('contextmenu', event => {
             if (!currentSettings.excludeOwnedReleases) return;
@@ -2851,7 +2855,34 @@ async function initTopsterImporter(albumCards) {
 
     window.addEventListener('resize', () => syncAllTopsterSidebarHeights());
 
+    // Older cached HTML may already contain a source selector. Use only one.
+    let coverPickerSource = topsterEditorPage ? document.getElementById('topster-cover-picker-source') : null;
     if (coverPicker && coverPickerClose && coverPickerSearch && coverPickerLink && coverPickerLinkButton && coverPickerResults && coverPickerStatus) {
+        if (topsterEditorPage && !coverPickerSource) {
+            const row = document.createElement('div');
+            row.className = 'topster-cover-picker-controls';
+            const label = document.createElement('label');
+            label.textContent = 'Image source';
+            coverPickerSource = document.createElement('select');
+            coverPickerSource.id = 'topster-cover-picker-source';
+            label.htmlFor = coverPickerSource.id;
+            Object.assign(coverPickerSource.style, {
+                font: 'inherit', padding: '8px', maxWidth: '100%', borderRadius: '5px'
+            });
+            const choices = isRollingStoneSingerTopsterSource()
+                ? ['default', 'wikipedia', 'lastfm', 'internetarchive', 'cache']
+                : ['lastfm', 'itunes', 'musicbrainz', 'internetarchive', 'cache'];
+            coverPickerSource.add(new Option('Standard sources', 'all'));
+            for (const key of ['spotify', ...choices]) {
+                coverPickerSource.add(new Option(getManualSourceLabel(key), key));
+            }
+            coverPickerStatus.before(row);
+            row.append(label, coverPickerSource, coverPickerSearch);
+        }
+        if (coverPickerSource) {
+            coverPickerSource.addEventListener('change', loadCoverPickerResults);
+            coverPickerStatus.setAttribute('role', 'status');
+        }
         coverPickerClose.addEventListener('click', closeCoverPicker);
         coverPickerSearch.addEventListener('click', loadCoverPickerResults);
         coverPickerLinkButton.addEventListener('click', useManualImageLink);
@@ -2909,20 +2940,28 @@ async function initTopsterImporter(albumCards) {
         const entry = importedEntries[pickerEntryIndex];
         const token = ++pickerLookupToken;
         coverPickerResults.innerHTML = '';
-        coverPickerStatus.textContent = `Searching all available sources for ${formatEntryName(entry)}...`;
+        const source = coverPickerSource?.value || 'all';
+        coverPickerStatus.textContent = 'Searching ' + getManualSourceLabel(source) + ' for ' + formatEntryName(entry) + '…';
 
         try {
-            const candidates = isRollingStoneSingerTopsterSource()
-                ? await resolveRollingStoneSingerImageCandidates(entry, getSourceConfig())
-                : await resolveManualCoverCandidates(entry, 'all', getSourceConfig());
+            let candidates;
+            if (source === 'spotify') {
+                candidates = await resolveSpotifyCoverCandidates(entry);
+            } else if (isRollingStoneSingerTopsterSource()) {
+                candidates = await resolveRollingStoneSingerImageCandidates(entry, getSourceConfig(), source);
+            } else {
+                candidates = await resolveManualCoverCandidates(entry, source, getSourceConfig());
+            }
             if (token !== pickerLookupToken) return;
             renderCoverPickerCandidates(candidates);
             coverPickerStatus.textContent = candidates.length
-                ? `Select one of ${candidates.length} ${isRollingStoneSingerTopsterSource() ? 'artist image' : 'cover'} result${candidates.length === 1 ? '' : 's'}, or paste an Image Link above.`
-                : `No ${isRollingStoneSingerTopsterSource() ? 'artist image' : 'cover'} results were found. Paste an Image Link above to set one manually.`;
+                ? 'Choose an image below or paste an image link above.'
+                : 'No images found. Try another source or paste an image link.';
         } catch (error) {
             if (token !== pickerLookupToken) return;
-            coverPickerStatus.textContent = 'Cover search failed. Paste an Image Link above to set the cover manually.';
+            coverPickerStatus.textContent = source === 'spotify'
+                ? (error.message?.includes('Spotify') ? error.message : 'Spotify search is unavailable. Try another source.')
+                : 'Cover search failed. Paste an Image Link above to set the cover manually.';
         }
     }
 
@@ -2937,10 +2976,18 @@ async function initTopsterImporter(albumCards) {
             button.title = `${candidate.source || 'Cover'}: ${formatCandidateName(candidate)}`;
 
             const img = document.createElement('img');
-            img.src = candidate.imageSrc;
+            const link = topsterSpotifyLink(candidate, 'Open on Spotify');
+            const option = link ? document.createElement('div') : button;
+            if (link) {
+                option.className = 'topster-spotify-choice';
+                Object.assign(option.style, {display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '0'});
+                img.style.objectFit = 'contain';
+                option.append(button, link);
+            }
             img.alt = formatCandidateName(candidate) || 'Album cover option';
             img.loading = 'lazy';
-            img.onerror = () => button.remove();
+            img.onerror = () => option.remove();
+            img.src = candidate.imageSrc;
 
             const label = document.createElement('span');
             label.textContent = `${candidate.source || 'Source'}${candidate.title ? ` · ${candidate.title}` : ''}`;
@@ -2948,7 +2995,7 @@ async function initTopsterImporter(albumCards) {
             button.appendChild(img);
             button.appendChild(label);
             button.addEventListener('click', () => selectManualCover(candidate));
-            coverPickerResults.appendChild(button);
+            coverPickerResults.appendChild(option);
         });
     }
 
@@ -3730,6 +3777,29 @@ async function initTopsterImporter(albumCards) {
         }
 
         page.appendChild(layout);
+        // Keep the original tile interactions, including Wikipedia and RYM.
+        // Link each Spotify-sourced selection by rank outside the artwork.
+        if (topsterReadOnly) {
+            let credits = null;
+            pageEntries.forEach((entry, offset) => {
+                const rank = start + offset + 1;
+                const link = topsterSpotifyLink(entry?.cover, String(rank));
+                if (!link) return;
+                if (!credits) {
+                    credits = document.createElement('div');
+                    credits.className = 'topster-spotify-credits';
+                    Object.assign(credits.style, {
+                        display: 'flex', flexWrap: 'wrap', gap: '7px', justifyContent: 'center',
+                        alignItems: 'center', marginTop: '8px', font: '13px Arial, sans-serif'
+                    });
+                    credits.append(topsterSpotifyMark(), 'Artwork on Spotify');
+                    page.appendChild(credits);
+                }
+                link.title = rank + '. ' + formatEntryName(entry) + ' on Spotify';
+                link.setAttribute('aria-label', link.title);
+                credits.appendChild(link);
+            });
+        }
         return page;
     }
 
@@ -4333,6 +4403,184 @@ function isPublicAlbumCoverRetrySource() {
         && !isRollingStoneSingerTopsterSource()
         && !(document.body && document.body.dataset.topsterRequireAdmin === 'true');
 }
+
+// Saving is opt-in. The displayed <img> always uses the original host, including
+// after a save. No download request or format conversion runs while scrolling.
+function topsterCoverFilename(entry, extension) {
+    const artist = entry.artist || (entry.isSingerEntry ? '' : entry.cover?.artist);
+    let stem = [artist, entry.title].filter(Boolean).join(' ').normalize('NFC')
+        .replace(/[\s\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g, '_')
+        .replace(/^\.+|\.+$/g, '');
+    if (!stem) stem = 'Cover';
+    if (/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(stem)) stem = '_' + stem;
+    const encoded = new TextEncoder().encode(stem);
+    if (encoded.length > 220) stem = new TextDecoder().decode(encoded.slice(0, 220)).replace(/\uFFFD$/, '');
+    return stem + '.' + extension;
+}
+
+async function readTopsterCoverFile(entry, url) {
+    async function read(address, options, timeout) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), timeout);
+        try {
+            const response = await fetch(address, { ...options, signal: controller.signal });
+            if (!response.ok) throw new Error('Cover unavailable');
+            return await response.blob();
+        } finally {
+            window.clearTimeout(timer);
+        }
+    }
+
+    try {
+        // Reuse browser-cached bytes when available. Send no login cookies to providers.
+        return await read(url, { credentials: 'omit', cache: 'force-cache' }, 8000);
+    } catch (error) {
+        // Some providers allow display but block reading the file with JavaScript.
+        // Look up the published key only now, never once per tile on page load.
+        const canonical = value => {
+            const address = new URL(value, window.location.href);
+            address.searchParams.delete('_nav_retry');
+            address.hash = '';
+            return address.href;
+        };
+        const source = getTopsterStoreSourceKey();
+        const original = canonical(url);
+        const matches = key => {
+            const item = topsterSharedCoverCache[key];
+            if (!item?.imageSrc) return false;
+            try { return canonical(item.imageSrc) === original; } catch { return false; }
+        };
+        const key = buildCoverCacheAliases(entry).find(matches) || Object.keys(topsterSharedCoverCache).find(matches);
+        if (!key) throw error;
+        return read(buildTopsterApiUrl('/api/topster-cover-file'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: source === 'draft' ? 'include' : 'omit',
+            body: JSON.stringify({ source, key, imageSrc: topsterSharedCoverCache[key].imageSrc })
+        }, 16000);
+    }
+}
+
+async function saveTopsterCover(entry, url) {
+    const file = await readTopsterCoverFile(entry, url);
+    // Identify the actual file, even when a CDN sends WebP at a .jpg URL.
+    const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+    let blob;
+    if (header.startsWith('\xff\xd8\xff')) {
+        blob = file.slice(0, file.size, 'image/jpeg');
+    } else if (header.startsWith('\x89PNG\r\n\x1a\n')) {
+        blob = file.slice(0, file.size, 'image/png');
+    } else {
+        // Decode only the chosen file, at its own dimensions, independent of tile size.
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        try {
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d').drawImage(bitmap, 0, 0);
+            blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) throw new Error('Could not convert this image.');
+        } finally {
+            bitmap.close();
+            canvas.width = canvas.height = 0;
+        }
+    }
+
+    const link = document.createElement('a');
+    link.download = topsterCoverFilename(entry, blob.type === 'image/jpeg' ? 'jpg' : 'png');
+    link.href = URL.createObjectURL(blob);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+// One delegated listener for the entire list. The editor keeps its own
+// right-click controls, and Shift + right-click requests the browser menu.
+function enableTopsterCoverSaving(pages, getEntry) {
+    let menu;
+    const close = () => {
+        menu?.remove();
+        menu = null;
+    };
+    pages.addEventListener('contextmenu', event => {
+        close();
+        if (event.shiftKey || event.defaultPrevented) return;
+        const tile = event.target.closest('.topster-tile[data-topster-entry-index]');
+        const img = tile?.querySelector('img:not(.topster-checklist-overlay-image)');
+        if (!img || !img.naturalWidth) return;
+        const entry = getEntry(Number(tile.dataset.topsterEntryIndex));
+        const url = img.currentSrc || img.src;
+        if (!entry || !/^https?:\/\//i.test(url)) return;
+        event.preventDefault();
+
+        const panel = document.createElement('div');
+        menu = panel;
+        panel.id = 'topster-cover-menu';
+        panel.setAttribute('role', 'group');
+        panel.setAttribute('aria-label', formatEntryName(entry));
+        Object.assign(panel.style, {
+            position: 'fixed', zIndex: '10050', display: 'grid', gap: '6px',
+            background: '#222', border: '1px solid #666', borderRadius: '6px',
+            padding: '8px', boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
+            font: '14px/1.4 Arial, sans-serif', textAlign: 'left', color: 'white',
+            maxWidth: 'calc(100vw - 28px)'
+        });
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.textContent = 'Save image as…';
+        Object.assign(save.style, { margin: '0', textAlign: 'left', font: 'inherit' });
+        panel.appendChild(save);
+        const addLink = (href, label) => {
+            const link = document.createElement('a');
+            link.href = href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = label;
+            Object.assign(link.style, {color: 'white', padding: '2px 7px'});
+            link.addEventListener('click', close);
+            panel.appendChild(link);
+        };
+        addLink(url, 'Open original image in new tab');
+        const page = img.closest('a');
+        if (page) addLink(page.href, page.classList.contains('topster-rym-release-link')
+            ? 'Open Rate Your Music in new tab' : 'Open Wikipedia in new tab');
+        const note = document.createElement('small');
+        note.setAttribute('role', 'status');
+        note.textContent = 'Shift + right-click for browser menu';
+        note.style.color = '#ccc';
+        panel.appendChild(note);
+
+        save.addEventListener('click', async () => {
+            save.disabled = true;
+            note.textContent = 'Preparing the original size…';
+            try {
+                await saveTopsterCover(entry, url);
+                if (menu === panel) close();
+            } catch {
+                save.disabled = false;
+                note.textContent = 'Save failed. Retry or open the original.';
+            }
+        });
+        document.body.appendChild(panel);
+        const place = (x, size, extent) => Math.max(4, Math.min(x, extent - size - 4)) + 'px';
+        panel.style.left = place(event.clientX, panel.offsetWidth, window.innerWidth);
+        panel.style.top = place(event.clientY, panel.offsetHeight, window.innerHeight);
+        save.focus({ preventScroll: true });
+    });
+    document.addEventListener('pointerdown', event => {
+        if (menu && !menu.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', event => {
+        if (menu && event.key === 'Escape') close();
+    });
+    document.addEventListener('focusin', event => {
+        if (menu && !menu.contains(event.target)) close();
+    });
+    window.addEventListener('scroll', close, { passive: true });
+    window.addEventListener('resize', close);
+}
+
 
 function topsterRetryImageUrl(imageSrc) {
     const value = String(imageSrc || '').trim();
@@ -6638,8 +6886,16 @@ function getCoverCache() {
     }
 }
 
+function getTopsterLookupCache() {
+    // Reuse the published snapshot for reads. Copying thousands of entries for
+    // every single tile made building a large list quadratic.
+    return isTopsterReadOnlyPage() && shouldUseTopsterSharedStore()
+        ? topsterSharedCoverCache
+        : getCoverCache();
+}
+
 function getCachedCover(key) {
-    const cache = getCoverCache();
+    const cache = getTopsterLookupCache();
     const item = cache[key];
     if (!item || !item.imageSrc) return null;
     return item;
@@ -6675,7 +6931,7 @@ function getExactCachedCoverForEntry(entry) {
 }
 
 function getPreferredCachedCover(entry) {
-    const cache = getCoverCache();
+    const cache = getTopsterLookupCache();
     const aliases = buildCoverCacheAliases(entry);
 
     for (const key of aliases) {
@@ -6701,7 +6957,7 @@ function getPreferredCachedCover(entry) {
 }
 
 function getPreferredRateYourMusicCover(entry) {
-    const cache = getCoverCache();
+    const cache = getTopsterLookupCache();
     const aliases = buildCoverCacheAliases(entry);
 
     // A user's explicit choice always wins, including over a newly imported RYM thumbnail.
@@ -6817,7 +7073,10 @@ function isValidImageUrl(value) {
 
 function getManualSourceLabel(source) {
     const labels = {
-        all: 'all sources',
+        all: 'standard sources',
+        spotify: 'Spotify album covers',
+        default: 'Default artist images',
+        wikipedia: 'Wikipedia',
         lastfm: 'Last.fm',
         internetarchive: 'Internet Archive',
         musicbrainz: 'MusicBrainz + Cover Art Archive',
@@ -6944,39 +7203,87 @@ async function resolveInternetArchiveArtistImageCandidates(artistName) {
         .filter(candidate => candidate.score >= 0.20);
 }
 
-async function resolveRollingStoneSingerImageCandidates(entry, config) {
-    await hydrateRollingStoneSingerActs(entry);
-    const candidates = [];
-    const defaultCover = getRollingStoneSingerDefaultCover(entry);
-    if (defaultCover) {
-        candidates.push(defaultCover);
-        if (defaultCover.fallbackImageSrc) {
-            candidates.push({ ...defaultCover, imageSrc: defaultCover.fallbackImageSrc, fallbackImageSrc: '', source: 'Default artist image (.jpg)' });
-        }
-    }
-
-    const lookupNames = getRollingStoneSingerLookupNames(entry);
-    for (let index = 0; index < lookupNames.length; index += 1) {
-        const lookupName = lookupNames[index];
-        const relationLabel = index === 0 ? ((isRollingStoneGreatestArtistsTopsterSource() || isRollingStoneGreatestGuitaristsTopsterSource()) ? 'Artist' : 'Singer') : `Act: ${lookupName}`;
-        const tasks = [
-            resolveWikipediaArtistImageCandidates(lookupName, relationLabel)
-        ];
-        if (config && config.useLastfm && config.lastfmKey) {
-            tasks.unshift(resolveLastfmArtistImageCandidates(lookupName, config.lastfmKey, relationLabel));
-        }
-
-        const groups = await Promise.all(tasks.map(task => Promise.resolve(task).catch(() => [])));
-        groups.forEach(group => candidates.push(...group));
-    }
-
+async function resolveSpotifyCoverCandidates(entry) {
+    if (!isTopsterEditorPage() || !document.getElementById('topster-cover-picker-source')) return [];
+    const artistOnly = isRollingStoneSingerTopsterSource();
+    const url = new URL(buildTopsterApiUrl('/api/topster-spotify-covers'));
+    const artist = artistOnly ? entry.title : entry.artist;
+    if (artist) url.searchParams.set('artist', artist);
+    if (!artistOnly && entry.title) url.searchParams.set('album', entry.title);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 14000);
     try {
-        candidates.push(...await resolveInternetArchiveArtistImageCandidates(entry.title));
-    } catch (error) {
-        // Optional archive image lookup.
+        const response = await fetch(url, { credentials: 'include', cache: 'no-store', signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok || !result.ok || !Array.isArray(result.candidates)) {
+            throw new Error(result.error || 'Spotify search is unavailable.');
+        }
+        return result.candidates.map(makeCoverCandidate);
+    } finally {
+        window.clearTimeout(timer);
+    }
+}
+
+function topsterSpotifyLink(cover, text) {
+    if (cover?.source !== 'Spotify' || !/^https:\/\/open\.spotify\.com\/album\/[A-Za-z0-9]{22}$/.test(cover.href)) return null;
+    const link = document.createElement('a');
+    link.href = cover.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = 'Open on Spotify';
+    link.textContent = text;
+    link.style.color = '#fff';
+    link.style.textDecoration = 'underline';
+    if (text === 'Open on Spotify') {
+        Object.assign(link.style, {font: '13px Arial, sans-serif', textAlign: 'center'});
+        link.prepend(topsterSpotifyMark());
+    }
+    return link;
+}
+
+// Inline Spotify mark (Simple Icons). No remote scripts or icon requests.
+function topsterSpotifyMark() {
+    const icon = document.createElement('img');
+    icon.alt = '';
+    icon.width = icon.height = 18;
+    icon.style.verticalAlign = 'middle';
+    icon.style.marginRight = '5px';
+    icon.src = 'data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMUVENzYwIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+U3BvdGlmeTwvdGl0bGU+PHBhdGggZD0iTTEyIDBDNS40IDAgMCA1LjQgMCAxMnM1LjQgMTIgMTIgMTIgMTItNS40IDEyLTEyUzE4LjY2IDAgMTIgMHptNS41MjEgMTcuMzRjLS4yNC4zNTktLjY2LjQ4LTEuMDIxLjI0LTIuODItMS43NC02LjM2LTIuMTAxLTEwLjU2MS0xLjE0MS0uNDE4LjEyMi0uNzc5LS4xNzktLjg5OS0uNTM5LS4xMi0uNDIxLjE4LS43OC41NC0uOSA0LjU2LTEuMDIxIDguNTItLjYgMTEuNjQgMS4zMi40Mi4xOC40NzkuNjU5LjMwMSAxLjAyem0xLjQ0LTMuM2MtLjMwMS40Mi0uODQxLjYtMS4yNjIuMy0zLjIzOS0xLjk4LTguMTU5LTIuNTgtMTEuOTM5LTEuMzgtLjQ3OS4xMi0xLjAyLS4xMi0xLjE0LS42LS4xMi0uNDguMTItMS4wMjEuNi0xLjE0MUM5LjYgOS45IDE1IDEwLjU2MSAxOC43MiAxMi44NGMuMzYxLjE4MS41NC43OC4yNDEgMS4yem0uMTItMy4zNkMxNS4yNCA4LjQgOC44MiA4LjE2IDUuMTYgOS4zMDFjLS42LjE3OS0xLjItLjE4MS0xLjM4LS43MjEtLjE4LS42MDEuMTgtMS4yLjcyLTEuMzgxIDQuMjYtMS4yNiAxMS4yOC0xLjAyIDE1LjcyMSAxLjYyMS41MzkuMy43MTkgMS4wMi40MTkgMS41Ni0uMjk5LjQyMS0xLjAyLjU5OS0xLjU1OS4zeiIvPjwvc3ZnPg==';
+    return icon;
+}
+
+async function resolveRollingStoneSingerImageCandidates(entry, config, selected = 'all') {
+    const include = source => selected === 'all' || selected === source;
+    const candidates = [];
+    if (include('default')) {
+        const defaultCover = getRollingStoneSingerDefaultCover(entry);
+        if (defaultCover) {
+            candidates.push(defaultCover);
+            if (defaultCover.fallbackImageSrc) {
+                candidates.push({ ...defaultCover, imageSrc: defaultCover.fallbackImageSrc, fallbackImageSrc: '', source: 'Default artist image (.jpg)' });
+            }
+        }
     }
 
-    candidates.push(...resolveCacheCoverCandidates(entry));
+    if (include('wikipedia') || include('lastfm')) {
+        await hydrateRollingStoneSingerActs(entry);
+        const lookupNames = getRollingStoneSingerLookupNames(entry);
+        for (const [index, name] of lookupNames.entries()) {
+            const mainLabel = isRollingStoneGreatestArtistsTopsterSource() || isRollingStoneGreatestGuitaristsTopsterSource() ? 'Artist' : 'Singer';
+            const label = index === 0 ? mainLabel : 'Act: ' + name;
+            const tasks = [];
+            if (include('lastfm') && config.useLastfm && config.lastfmKey) {
+                tasks.push(resolveLastfmArtistImageCandidates(name, config.lastfmKey, label));
+            }
+            if (include('wikipedia')) tasks.push(resolveWikipediaArtistImageCandidates(name, label));
+            const groups = await Promise.all(tasks.map(task => task.catch(() => [])));
+            groups.forEach(group => candidates.push(...group));
+        }
+    }
+    if (include('internetarchive')) {
+        candidates.push(...await resolveInternetArchiveArtistImageCandidates(entry.title).catch(() => []));
+    }
+    if (include('cache')) candidates.push(...resolveCacheCoverCandidates(entry));
     return dedupeCoverCandidates(candidates).slice(0, 50);
 }
 
@@ -7299,17 +7606,32 @@ function createTopsterTile(entry, displayIndex, onSelectCover, coverOverlayMode 
 
     if (cover && cover.imageSrc) {
         const img = document.createElement('img');
-        img.src = cover.imageSrc;
+        // Set loading hints first. Even hand-picked covers far below the
+        // viewport can wait on a list. The image URL always goes straight
+        // to the selected host, with no download or conversion on page load.
+        const viewingList = !isSelectableTile && isTopsterReadOnlyPage();
         img.alt = formatEntryName(entry) || cover.title || entry.title;
-        img.loading = cover.selectedManually ? 'eager' : 'lazy';
+        img.loading = (viewingList ? displayIndex <= 12 : cover.selectedManually) ? 'eager' : 'lazy';
         img.decoding = 'async';
-        if (cover.selectedManually) img.fetchPriority = 'high';
+        if (!viewingList && cover.selectedManually) img.fetchPriority = 'high';
+        if (cover.source === 'Spotify') img.style.objectFit = 'contain';
         let fallbackImageAttempted = false;
+        let retryAvailable = viewingList;
         img.onerror = () => {
             const fallbackImageSrc = String(cover.fallbackImageSrc || '').trim();
             if (!fallbackImageAttempted && fallbackImageSrc && fallbackImageSrc !== img.src) {
                 fallbackImageAttempted = true;
                 img.src = fallbackImageSrc;
+                return;
+            }
+            if (retryAvailable) {
+                retryAvailable = false;
+                const failed = img.src;
+                // Retry once, spread out across failures. Preserve signed URLs.
+                window.setTimeout(() => {
+                    if (!img.isConnected || img.src !== failed) return;
+                    img.src = failed.includes('?') ? failed : topsterRetryImageUrl(failed);
+                }, 650 + Math.random() * 750);
                 return;
             }
             const placeholder = document.createElement('div');
@@ -7324,6 +7646,8 @@ function createTopsterTile(entry, displayIndex, onSelectCover, coverOverlayMode 
                 window.setTimeout(() => onCoverLoadError(cover.imageSrc), 0);
             }
         };
+
+        img.src = cover.imageSrc;
 
         const rymReleaseHref = !onSelectCover && isRateYourMusicTopsterSource()
             ? String(entry.releaseHref || '').trim()
