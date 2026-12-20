@@ -2872,8 +2872,7 @@ async function initTopsterImporter(albumCards) {
             const choices = isRollingStoneSingerTopsterSource()
                 ? ['default', 'wikipedia', 'lastfm', 'internetarchive', 'cache']
                 : ['lastfm', 'itunes', 'musicbrainz', 'internetarchive', 'cache'];
-            coverPickerSource.add(new Option('Standard sources', 'all'));
-            for (const key of ['spotify', ...choices]) {
+            for (const key of ['all', 'spotify', ...choices]) {
                 coverPickerSource.add(new Option(getManualSourceLabel(key), key));
             }
             coverPickerStatus.before(row);
@@ -4520,7 +4519,7 @@ function enableTopsterCoverSaving(pages, getEntry) {
         panel.setAttribute('role', 'group');
         panel.setAttribute('aria-label', formatEntryName(entry));
         Object.assign(panel.style, {
-            position: 'fixed', zIndex: '10050', display: 'grid', gap: '6px',
+            position: 'fixed', zIndex: '10050', display: 'grid',
             background: '#222', border: '1px solid #666', borderRadius: '6px',
             padding: '8px', boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
             font: '14px/1.4 Arial, sans-serif', textAlign: 'left', color: 'white',
@@ -4528,38 +4527,22 @@ function enableTopsterCoverSaving(pages, getEntry) {
         });
         const save = document.createElement('button');
         save.type = 'button';
-        save.textContent = 'Save image as…';
+        save.textContent = 'Save Image as';
         Object.assign(save.style, { margin: '0', textAlign: 'left', font: 'inherit' });
         panel.appendChild(save);
-        const addLink = (href, label) => {
-            const link = document.createElement('a');
-            link.href = href;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = label;
-            Object.assign(link.style, {color: 'white', padding: '2px 7px'});
-            link.addEventListener('click', close);
-            panel.appendChild(link);
-        };
-        addLink(url, 'Open original image in new tab');
-        const page = img.closest('a');
-        if (page) addLink(page.href, page.classList.contains('topster-rym-release-link')
-            ? 'Open Rate Your Music in new tab' : 'Open Wikipedia in new tab');
-        const note = document.createElement('small');
-        note.setAttribute('role', 'status');
-        note.textContent = 'Shift + right-click for browser menu';
-        note.style.color = '#ccc';
-        panel.appendChild(note);
 
         save.addEventListener('click', async () => {
             save.disabled = true;
-            note.textContent = 'Preparing the original size…';
+            save.setAttribute('aria-busy', 'true');
+            save.style.cursor = 'wait';
             try {
                 await saveTopsterCover(entry, url);
                 if (menu === panel) close();
             } catch {
                 save.disabled = false;
-                note.textContent = 'Save failed. Retry or open the original.';
+                save.removeAttribute('aria-busy');
+                save.style.removeProperty('cursor');
+                save.textContent = 'Save failed. Retry';
             }
         });
         document.body.appendChild(panel);
@@ -7073,14 +7056,14 @@ function isValidImageUrl(value) {
 
 function getManualSourceLabel(source) {
     const labels = {
-        all: 'standard sources',
-        spotify: 'Spotify album covers',
+        all: 'Default',
+        spotify: 'Spotify',
         default: 'Default artist images',
         wikipedia: 'Wikipedia',
         lastfm: 'Last.fm',
         internetarchive: 'Internet Archive',
-        musicbrainz: 'MusicBrainz + Cover Art Archive',
-        itunes: 'Apple iTunes Search API',
+        musicbrainz: 'MusicBrainz',
+        itunes: 'iTunes',
         cache: 'saved local cover cache'
     };
     return labels[source] || source;
