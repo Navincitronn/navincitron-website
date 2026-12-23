@@ -13247,9 +13247,9 @@ Young Generation Dub: 7.0
 Each One Dub: 6.9
 555 Dub Street: 6.6
 Braces Tower Dub: 6.6
-King Tubby Meets Rockers Uptown: -
-Corner Crew Dub: -
-Say So: -
-Skanking Dub: -
-Frozen Dub: -
+King Tubby Meets Rockers Uptown: 11.0
+Corner Crew Dub: 6.8
+Say So: 6.4
+Skanking Dub: 6.5
+Frozen Dub: 6.5
 Satta Dub: -
